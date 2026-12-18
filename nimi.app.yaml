@@ -1,0 +1,81 @@
+schema_version: 2
+app_id: io.github.nimiplatform.medtimer
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - managed-web
+  - web
+public_slug: medtimer
+routing_mode: spa
+surface_tone: auto
+access_mode: guest-preview
+locales:
+  en:
+    display_name: medTimer
+    summary: Privacy-first local medication schedule, dose adherence tracker, refill reminder, and strictly on-device Nimi AI visit prep & prescription label parser.
+  zh:
+    display_name: medTimer 用药提醒与依从记录
+    summary: 隐私优先的本地用药计划、服药打卡依从性追踪与余药补货提醒工具，内置仅限本机运行的 Nimi AI 就诊准备与处方标签解析助手。
+app_access:
+  - runtime.consume
+ai_slots:
+  - slot_id: pharmacist
+    capability_contract: text.generate
+    label: Local Medication & Adherence Prep Assistant
+    description: Strictly on-device visit prep summarizer, schedule spacing helper, and prescription label schedule parser (informational only, never medical advice).
+    required: true
+    local_only: true
+    allowed_routes:
+      - local
+remote_access:
+  mode: direct
+storage_policy:
+  kind: nimi-mediated-default
+build:
+  output_dir: dist/renderer
+  build_command: pnpm run build
+  test_command: pnpm run test:app
+  targets:
+    desktop-universal:
+      payload_path: dist/renderer
+      runtime_entry: payload/index.html
+      build_command: pnpm run build
+    web:
+      payload_path: dist-web
+      runtime_entry: payload/index.html
+      build_command: pnpm run build:web
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:4453
+  web:
+    command: pnpm run dev:web
+    local_port: 4453
+safety_profile:
+  intended_audience: general
+  content_descriptors: []
+  ai:
+    direct_interaction: true
+    interaction_notice: present
+    risk_features: []
+    subject_notice: not-applicable
+    outputs:
+      - modality: text
+        exposure: exportable
+        publication_control: not-applicable
+        in_product_notice: present
+        export_visible_marking: present
+        machine_readable_marking: absent
+  data_practices:
+    publisher_direct_external_network: false
+    telemetry: []
+    third_party_account: none
+    user_content_sharing: none
+    commercial_features: []
+    sensitive_data_categories:
+      - health
+  high_impact_decision_uses: []
+metadata:
+  icon: assets/icon.png
+  author: Florian Fetz and medTimer contributors; Nimi adaptation contributors
+  homepage_url: https://github.com/nimiplatform/medTimer
+  support_url: https://github.com/nimiplatform/medTimer/issues
