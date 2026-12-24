@@ -33,4 +33,4 @@ AI 路由由本机 Nimi PC 上的 Nimi Center 统一管理，medTimer 绝不索�
 
 - Nimi 适配仓库：https://github.com/nimiplatform/medTimer
 - 上游 medTimer 项目（MIT）：https://github.com/Futsch1/medTimer
-- 问题反馈与支持：https://github.com/nimiplatform/medTimer/issues
+- 问题反馈与支持：[Nimi Issues](https://github.com/nimiplatform/nimi/issues)

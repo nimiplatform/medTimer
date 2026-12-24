@@ -33,4 +33,4 @@ AI routing is managed by Nimi Center on your Nimi PC. medTimer never asks for cl
 
 - Adapted Nimi fork: https://github.com/nimiplatform/medTimer
 - Upstream medTimer project (MIT): https://github.com/Futsch1/medTimer
-- Issue tracker and support: https://github.com/nimiplatform/medTimer/issues
+- Issue tracker and support: [Nimi Issues](https://github.com/nimiplatform/nimi/issues)
