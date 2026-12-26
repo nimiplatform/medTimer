@@ -12,21 +12,19 @@ access_mode: guest-preview
 locales:
   en:
     display_name: medTimer
-    summary: Privacy-first local medication schedule, dose adherence tracker, refill reminder, and strictly on-device Nimi AI visit prep & prescription label parser.
+    summary: Privacy-first local medication schedule, dose adherence tracker, refill reminder, and optional AI visit preparation and label parsing with a local or cloud model.
   zh:
     display_name: medTimer 用药提醒与依从记录
-    summary: 隐私优先的本地用药计划、服药打卡依从性追踪与余药补货提醒工具，内置仅限本机运行的 Nimi AI 就诊准备与处方标签解析助手。
+    summary: 隐私优先的本地用药计划、服药打卡依从性追踪与余药补货提醒工具，内置可选本地或云端模型的 AI 就诊准备与处方标签解析助手。
 app_access:
   - runtime.consume
 ai_slots:
   - slot_id: pharmacist
     capability_contract: text.generate
-    label: Local Medication & Adherence Prep Assistant
-    description: Strictly on-device visit prep summarizer, schedule spacing helper, and prescription label schedule parser (informational only, never medical advice).
+    label: Medication & Adherence Prep Assistant
+    description: Visit prep summarizer, schedule spacing helper, and prescription label schedule parser (informational only, never medical advice).
     required: true
-    local_only: true
-    allowed_routes:
-      - local
+    allowed_routes: [local, cloud]
 remote_access:
   mode: direct
 storage_policy:

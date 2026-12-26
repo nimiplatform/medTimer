@@ -6,7 +6,7 @@
 
 # medTimer (Nimi Local-First Edition)
 
-Privacy-first medication schedule, dose adherence tracker, refill reminder, and strictly on-device (`local_only: true`) Nimi AI visit prep assistant, adapted from [`Futsch1/medTimer`](https://github.com/Futsch1/medTimer) (MIT License).
+Privacy-first medication schedule, dose adherence tracker, refill reminder, and optional local or cloud AI visit prep assistant, adapted from [`Futsch1/medTimer`](https://github.com/Futsch1/medTimer) (MIT License).
 
 ## Key Features
 
@@ -14,7 +14,7 @@ Privacy-first medication schedule, dose adherence tracker, refill reminder, and 
 - **Medications Cabinet:** Full CRUD with dosage strength, dose quantity & unit, custom color/icon badge, daily/weekly/interval schedules, tag filtering, current stock tracking with automatic decrement on **Taken**, and refill thresholds with quick restock.
 - **Adherence History & Calendar:** Interactive 30-day adherence heatmap, per-medicine adherence % and streaks, filterable dose table, RFC 4180 CSV export, and printable Doctor Summary view.
 - **Local JSON Backup:** Fail-closed JSON backup export & import directly from browser `localStorage`.
-- **Strictly On-Device Local Visit Prep (`pharmacist`, `local_only: true`):**
+- **Visit Prep** uses the `pharmacist` slot in Nimi Center. A local selection stays local. Cloud requests require confirmation for each brief, spacing check or label.
   - **Visit Prep Brief:** Summarizes adherence history, streaks, skipped trends, and low-stock refills into a structured clinician discussion brief.
   - **Spacing Check:** Surfaces timing & spacing questions to review with a doctor or pharmacist, paired with an explicit non-diagnostic disclaimer.
   - **Prescription Label Parser:** Converts pasted prescription or supplement label text into a validated, editable Medication Schedule draft with 1-click **Add Medication**.

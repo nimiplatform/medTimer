@@ -338,10 +338,10 @@ export function AdherenceHistoryTab({
         </div>
       </section>
 
-      {/* Saved Local Visit Prep Briefs */}
+      {/* Saved Visit Prep Briefs */}
       {savedPrepNotes.length > 0 && (
         <section className="print-summary-only rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-5 shadow-xs">
-          <h3 className="text-sm font-bold">Saved Local Visit Prep Notes</h3>
+          <h3 className="text-sm font-bold">Saved Visit Prep Notes</h3>
           <div className="mt-3 space-y-3">
             {savedPrepNotes.map((note) => (
               <article
@@ -355,7 +355,7 @@ export function AdherenceHistoryTab({
                       {note.title}
                     </h4>
                     <p className="text-[11px] text-[var(--mt-text-muted)]">
-                      Saved {formatDisplayDate(note.createdAt.slice(0, 10))} · On-device AI
+                      Saved {formatDisplayDate(note.createdAt.slice(0, 10))} · AI-generated
                       prep note (informational only)
                     </p>
                   </div>

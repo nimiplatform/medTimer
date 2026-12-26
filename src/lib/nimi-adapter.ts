@@ -1,34 +1,20 @@
 import {
   getNimiShell,
   isNimiConnectionRequiredResult,
-  isNimiSlotReady,
   requireNimiRuntime,
   waitForNimiShell,
   type NimiShellElement,
-  type NimiShellSlotState,
 } from '@nimiplatform/app-shell';
 import type {
   NimiLocalAppTextMessage,
   NimiLocalAppTextTurnEvent,
 } from '@nimiplatform/sdk/app';
+import type { PharmacistMode } from './types';
 
-/**
- * Declared in nimi.app.yaml with `local_only: true` (`allowed_routes: [local]`)
- * so sensitive medication schedules and adherence logs never leave this machine.
- */
 export const SLOT_PHARMACIST = 'pharmacist';
 
-const LOCAL_CONFIGURED_POSTURES = new Set(['local-configured']);
-
-export function isLocalPharmacistSlotReady(
-  slot: NimiShellSlotState | null | undefined,
-): boolean {
-  if (!slot) return false;
-  if (isNimiSlotReady(slot)) return true;
-  return LOCAL_CONFIGURED_POSTURES.has(slot.posture);
-}
-
 export interface StreamPharmacistOptions {
+  mode: PharmacistMode;
   feature: string;
   messages: readonly NimiLocalAppTextMessage[];
   signal?: AbortSignal;
@@ -41,11 +27,6 @@ export type StreamPharmacistResult =
   | { status: 'connection-required' }
   | { status: 'failed'; message: string; text: string };
 
-/**
- * Streams an on-device Local Medication & Adherence Prep Assistant turn strictly
- * on demand via Nimi Runtime's `local_only: true` `pharmacist` slot.
- * Never prompts on startup; cancels cleanly on both caller signal and `scope.signal`.
- */
 export async function streamPharmacistTurn(
   options: StreamPharmacistOptions,
 ): Promise<StreamPharmacistResult> {
@@ -61,31 +42,54 @@ export async function streamPharmacistTurn(
   }
 
   const { scope } = runtime;
-  if (options.signal?.aborted || scope.signal.aborted) {
-    return { status: 'canceled', text: '' };
-  }
+  const aborted = () => options.signal?.aborted || scope.signal.aborted;
+  if (aborted()) return { status: 'canceled', text: '' };
 
   let fullText = '';
-  let aborted = false;
-
-  const stream = await scope.client.ai.text.streamTurn({
-    selection: { slotId: SLOT_PHARMACIST },
-    messages: options.messages,
-    temperature: 0.2,
-    maxTokens: 1200,
-  });
-
-  const cancelStream = () => {
-    aborted = true;
-    void stream.cancel().catch(() => {});
-  };
-
-  options.signal?.addEventListener('abort', cancelStream, { once: true });
-  scope.signal.addEventListener('abort', cancelStream, { once: true });
-
+  let cancelStream: (() => void) | undefined;
   try {
+    const { revision, effectiveSelections } = await scope.client.aiConfig.get({ slotId: SLOT_PHARMACIST });
+    if (aborted()) return { status: 'canceled', text: '' };
+
+    const selection = effectiveSelections.find((item) => item.capabilityContract === 'text.generate');
+    const resource = selection?.resource;
+    const unavailable = 'Choose a ready text model in Nimi Center.';
+    if (
+      !revision ||
+      selection?.state !== 'ready' ||
+      (resource?.oneofKind !== 'local' && resource?.oneofKind !== 'cloud')
+    ) {
+      return { status: 'failed', message: unavailable, text: '' };
+    }
+    if (resource.oneofKind === 'cloud') {
+      const { provider, label } = resource.cloud.connector;
+      const { modelId } = resource.cloud.target.target;
+      const data = options.mode === 'parse-label'
+        ? 'the prescription or supplement label text'
+        : 'your medication list, doses, schedules, stock, instructions, 14-day adherence, recent skipped doses, notes and any question';
+      const question = `Send ${data} to this cloud model?\n${provider} (${label}) · ${modelId}`;
+      if (!window.confirm(question) || aborted()) return { status: 'canceled', text: '' };
+    }
+
+    const stream = await scope.client.ai.text.streamTurn({
+      selection: { slotId: SLOT_PHARMACIST, expectedRevision: revision },
+      ...(resource.oneofKind === 'local' && { routePolicy: 'local-only' as const }),
+      messages: options.messages,
+      temperature: 0.2,
+      maxTokens: 1200,
+    });
+    cancelStream = () => {
+      void stream.cancel().catch(() => {});
+    };
+    if (aborted()) {
+      cancelStream();
+      return { status: 'canceled', text: '' };
+    }
+    options.signal?.addEventListener('abort', cancelStream, { once: true });
+    scope.signal.addEventListener('abort', cancelStream, { once: true });
+
     for await (const event of stream as AsyncIterable<NimiLocalAppTextTurnEvent>) {
-      if (aborted || options.signal?.aborted || scope.signal.aborted) {
+      if (aborted()) {
         return { status: 'canceled', text: fullText };
       }
       if (event.type === 'delta' && event.text) {
@@ -95,7 +99,7 @@ export async function streamPharmacistTurn(
         const hint = event.actionHint ? ` (${event.actionHint})` : '';
         return {
           status: 'failed',
-          message: `${event.reasonCode || 'Local AI generation failed'}${hint}`,
+          message: `${event.reasonCode || 'AI generation failed'}${hint}`,
           text: fullText,
         };
       } else if (event.type === 'completed') {
@@ -103,11 +107,11 @@ export async function streamPharmacistTurn(
       }
     }
 
-    return aborted
+    return aborted()
       ? { status: 'canceled', text: fullText }
       : { status: 'completed', text: fullText };
   } catch (error) {
-    if (aborted || options.signal?.aborted || scope.signal.aborted) {
+    if (aborted()) {
       return { status: 'canceled', text: fullText };
     }
     return {
@@ -116,8 +120,10 @@ export async function streamPharmacistTurn(
       text: fullText,
     };
   } finally {
-    options.signal?.removeEventListener('abort', cancelStream);
-    scope.signal.removeEventListener('abort', cancelStream);
+    if (cancelStream) {
+      options.signal?.removeEventListener('abort', cancelStream);
+      scope.signal.removeEventListener('abort', cancelStream);
+    }
   }
 }
 

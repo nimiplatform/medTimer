@@ -118,7 +118,7 @@ function parseNumber(value: unknown, fallback: number, min: number): number {
 }
 
 /**
- * Parses a local AI prescription-label response (JSON block, raw JSON object, or
+ * Parses an AI prescription-label response (JSON block, raw JSON object, or
  * structured Key: Value lines) into a validated Medication Schedule draft ready
  * for user review and 1-click "Add Medication". Fails closed if required fields
  * (`name` or valid schedule times) cannot be extracted.

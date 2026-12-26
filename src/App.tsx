@@ -252,7 +252,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--mt-primary)] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--mt-primary-hover)]"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>Local Visit Prep</span>
+              <span>Visit Prep</span>
             </button>
           </div>
         </header>
@@ -356,7 +356,7 @@ export function App() {
         />
       )}
 
-      {/* Strictly On-Demand Local Visit Prep Drawer (`local_only: true`, `<nimi-model-pill>` ONLY here) */}
+      {/* On-Demand Visit Prep Drawer ( `<nimi-model-pill>` ONLY here) */}
       {drawerOpen && (
         <LocalVisitPrepDrawer
           state={state}

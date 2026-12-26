@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   requireNimiRuntime: vi.fn<(...args: unknown[]) => Promise<NimiRequireRuntimeResult>>(),
   getNimiShell: vi.fn<() => NimiShellElement | null>(),
   waitForNimiShell: vi.fn<() => Promise<NimiShellElement>>(),
-  isNimiSlotReady: vi.fn(() => true),
 }));
 
 vi.mock('@nimiplatform/app-shell', () => ({
@@ -24,7 +23,6 @@ vi.mock('@nimiplatform/app-shell', () => ({
         (value as { ok?: unknown }).ok === false &&
         (value as { reasonCode?: unknown }).reasonCode === 'NIMI_CONNECTION_REQUIRED',
     ),
-  isNimiSlotReady: mocks.isNimiSlotReady,
   requireNimiRuntime: mocks.requireNimiRuntime,
   getNimiShell: mocks.getNimiShell,
   waitForNimiShell: mocks.waitForNimiShell,
@@ -37,7 +35,6 @@ import {
 } from '@/lib/label-parser';
 import {
   attachPassiveNimiLifecycle,
-  isLocalPharmacistSlotReady,
   SLOT_PHARMACIST,
   streamPharmacistTurn,
 } from '@/lib/nimi-adapter';
@@ -68,8 +65,8 @@ function createMockShellElement(): NimiShellElement {
   return document.createElement('nimi-shell') as unknown as NimiShellElement;
 }
 
-describe('medTimer strict local_only manifest, safety_profile, and shell placement', () => {
-  it('enforces local_only: true on pharmacist slot and health safety_profile in nimi.app.yaml', () => {
+describe('medTimer model routes, safety_profile, and shell placement', () => {
+  it('allows local and cloud models on pharmacist slot and health safety_profile in nimi.app.yaml', () => {
     const manifestPath = path.resolve(process.cwd(), 'nimi.app.yaml');
     const manifest = YAML.parse(fs.readFileSync(manifestPath, 'utf8')) as {
       app_id: string;
@@ -107,8 +104,8 @@ describe('medTimer strict local_only manifest, safety_profile, and shell placeme
     expect(pharmacistSlot).toBeDefined();
     expect(pharmacistSlot?.capability_contract).toBe('text.generate');
     expect(pharmacistSlot?.required).toBe(true);
-    expect(pharmacistSlot?.local_only).toBe(true);
-    expect(pharmacistSlot?.allowed_routes).toEqual(['local']);
+    expect(pharmacistSlot?.local_only).toBeUndefined();
+    expect(pharmacistSlot?.allowed_routes).toEqual(['local', 'cloud']);
 
     expect(manifest.safety_profile.data_practices.sensitive_data_categories).toContain(
       'health',
@@ -382,12 +379,21 @@ describe('medTimer AI prescription label schedule parser', () => {
   });
 });
 
-describe('medTimer local_only pharmacist Nimi adapter & stream cancellation', () => {
+const localAIConfig = {
+  get: vi.fn().mockResolvedValue({
+    revision: '1',
+    effectiveSelections: [
+      { capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'local' } },
+    ],
+  }),
+};
+
+describe('medTimer pharmacist Nimi adapter & stream cancellation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('grounds prompts in local medications and includes non-diagnostic local_only guardrails', () => {
+  it('grounds prompts in local medications and includes non-diagnostic guardrails', () => {
     const state = createStarterState('2026-12-18');
     const context = formatScheduleContext(state, '2026-12-18');
     expect(context).toContain('Vitamin D3');
@@ -401,29 +407,76 @@ describe('medTimer local_only pharmacist Nimi adapter & stream cancellation', ()
       '2026-12-18',
     );
     expect(spacingMsgs[0].role).toBe('system');
-    expect(spacingMsgs[0].text).toContain('local_only: true');
     expect(spacingMsgs[0].text).toContain('NOT a doctor');
     expect(spacingMsgs[1].text).toContain('coffee at 8:30 AM');
   });
 
-  it('recognizes local-configured slot posture accurately', () => {
-    mocks.isNimiSlotReady.mockReturnValueOnce(false);
-    expect(
-      isLocalPharmacistSlotReady({
-        slotId: SLOT_PHARMACIST,
-        posture: 'local-configured',
-        ready: false,
-      } as never),
-    ).toBe(true);
+  it('requires fresh cloud consent and binds each confirmed request to its revision', async () => {
+    const controller = new AbortController();
+    const selection = {
+      state: 'ready',
+      capabilityContract: 'text.generate',
+      resource: {
+        oneofKind: 'cloud',
+        cloud: {
+          connector: { provider: 'provider-a', label: 'My endpoint' },
+          target: { target: { modelId: 'model-a' } },
+        },
+      },
+    };
+    const get = vi.fn().mockResolvedValue({
+      revision: '3',
+      effectiveSelections: [selection],
+    });
+    const streamTurn = vi.fn().mockResolvedValue({
+      cancel: vi.fn(),
+      async *[Symbol.asyncIterator]() { yield { type: 'completed' }; },
+    });
+    const runtime = {
+      ok: true,
+      scope: {
+        signal: controller.signal,
+        client: { aiConfig: { get }, ai: { text: { streamTurn } } },
+      },
+    };
+    mocks.requireNimiRuntime.mockResolvedValue(runtime as never);
+    const run = () => streamPharmacistTurn({
+      mode: 'parse-label',
+      feature: 'Test',
+      messages: [{ role: 'user', text: 'A private note' }],
+      onDelta: vi.fn(),
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    try {
+      get.mockResolvedValueOnce({
+        revision: '2',
+        effectiveSelections: [{ ...selection, state: 'blocked' }],
+      });
+      expect((await run()).status).toBe('failed');
+      expect(confirm).not.toHaveBeenCalled();
+      expect((await run()).status).toBe('canceled');
+      expect(streamTurn).not.toHaveBeenCalled();
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('label text'));
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('provider-a (My endpoint) · model-a'));
+      expect((await run()).status).toBe('completed');
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(get).toHaveBeenCalledWith({ slotId: 'pharmacist' });
+      expect(streamTurn.mock.calls[0][0].selection).toEqual({
+        slotId: 'pharmacist',
+        expectedRevision: '3',
+      });
+      expect(streamTurn.mock.calls[0][0].routePolicy).toBeUndefined();
 
-    mocks.isNimiSlotReady.mockReturnValueOnce(false);
-    expect(
-      isLocalPharmacistSlotReady({
-        slotId: SLOT_PHARMACIST,
-        posture: 'not-configured',
-        ready: false,
-      } as never),
-    ).toBe(false);
+      get.mockImplementationOnce(async () => {
+        controller.abort();
+        return { revision: '4', effectiveSelections: [selection] };
+      });
+      expect((await run()).status).toBe('canceled');
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(streamTurn).toHaveBeenCalledTimes(1);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it('returns connection-required quietly without throwing when disconnected', async () => {
@@ -437,6 +490,7 @@ describe('medTimer local_only pharmacist Nimi adapter & stream cancellation', ()
 
     const onDelta = vi.fn();
     const res = await streamPharmacistTurn({
+      mode: 'visit-prep',
       feature: 'Doctor / Pharmacist Visit Prep',
       messages: [{ role: 'user', text: 'Summarize adherence' }],
       onDelta,
@@ -484,6 +538,7 @@ describe('medTimer local_only pharmacist Nimi adapter & stream cancellation', ()
         signal: scopeAbort.signal,
         features: {} as never,
         client: {
+          aiConfig: localAIConfig,
           ai: { text: { streamTurn: streamTurnMock } },
         } as never,
       },
@@ -491,6 +546,7 @@ describe('medTimer local_only pharmacist Nimi adapter & stream cancellation', ()
 
     const received: string[] = [];
     const result = await streamPharmacistTurn({
+      mode: 'visit-prep',
       feature: 'Doctor / Pharmacist Visit Prep',
       messages: [{ role: 'user', text: 'Summarize log' }],
       onDelta: (chunk) => {
@@ -505,7 +561,8 @@ describe('medTimer local_only pharmacist Nimi adapter & stream cancellation', ()
     expect(cancelFn).toHaveBeenCalledTimes(1);
     expect(streamTurnMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        selection: { slotId: SLOT_PHARMACIST },
+        selection: { slotId: SLOT_PHARMACIST, expectedRevision: '1' },
+        routePolicy: 'local-only',
       }),
     );
   });
@@ -575,6 +632,7 @@ describe('medTimer App UI: passive guest startup, 1-click check-ins, AI label ad
         signal: new AbortController().signal,
         features: {} as never,
         client: {
+          aiConfig: localAIConfig,
           ai: {
             text: {
               streamTurn: vi.fn().mockResolvedValue({
@@ -607,7 +665,7 @@ describe('medTimer App UI: passive guest startup, 1-click check-ins, AI label ad
     fireEvent.click(screen.getByTestId('dose-taken-med_cetirizine-1830'));
     expect(screen.getByTestId('today-adherence-percent')).toHaveTextContent('40%');
 
-    // Open Local Visit Prep drawer -> <nimi-model-pill slot-id="pharmacist"> mounts inside drawer ONLY
+    // Open Visit Prep drawer -> <nimi-model-pill slot-id="pharmacist"> mounts inside drawer ONLY
     fireEvent.click(screen.getByTestId('nimi-medtimer-ai-btn'));
     expect(screen.getByTestId('nimi-medtimer-ai-drawer')).toBeInTheDocument();
     const pill = container.querySelector('nimi-model-pill');

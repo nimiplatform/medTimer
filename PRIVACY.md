@@ -1,3 +1,7 @@
+# Nimi edition
+
+The declaration below describes the upstream Android app. In this Nimi edition, medication records and saved notes are stored in this browser. Visit Prep uses the model selected in Nimi Center. For a cloud model, each request asks for confirmation before sending label text or medication schedules, doses, stock, instructions, adherence, skipped doses and any notes to the displayed provider. A local model never switches to the cloud automatically.
+
 # MedTimer Data Privacy Declaration
 
 Effective Date: 2024-02-10
